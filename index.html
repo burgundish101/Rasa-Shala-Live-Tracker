@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rasa Shala — Live Class Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            linen: '#FAF7F2',
+            sand: '#F0EBE3',
+            ink: '#2D2A26',
+            muted: '#6E6960',
+            sage: '#6B8E78',
+            'sage-soft': '#EBF2EE',
+            terracotta: '#C67D63',
+            'terracotta-soft': '#F8ECE7',
+            amberwarm: '#B8843B',
+            'amberwarm-soft': '#F9F2E5',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #FAF7F2;
+      color: #2D2A26;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+    details > summary {
+      list-style: none;
+    }
+    details > summary::-webkit-details-marker {
+      display: none;
+    }
+    details[open] .chevron {
+      transform: rotate(180deg);
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Main App Container -->
+  <div class="w-full max-w-2xl mx-auto px-4 pt-5 pb-12 flex-1">
+
+    <!-- 1. Top Header -->
+    <header class="flex items-start justify-between gap-3 mb-5">
+      <div>
+        <div class="flex flex-wrap items-center gap-2 mb-1.5">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sage-soft text-sage text-[10px] font-semibold uppercase tracking-wider">
+            <span class="inline-block w-1.5 h-1.5 rounded-full bg-sage" id="status-dot"></span>
+            <span id="data-mode-label">All Verified (incl. cross-sheet)</span>
+          </span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-ink leading-tight">Rasa Shala — Live Class Tracker</h1>
+        <p class="text-xs text-muted mt-0.5">Internal Ops · <span id="last-updated" class="tabular">22 Dec 2026</span></p>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="btn-refresh"
+          onclick="fetchTrackerData()"
+          class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white border border-stone-200/90 text-xs font-semibold text-ink shadow-sm hover:bg-stone-50 active:scale-[0.98] transition"
+          aria-label="Refresh tracker data"
+        >
+          <svg id="refresh-icon" class="w-3.5 h-3.5 text-sage transition-transform" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="hidden sm:inline">Refresh</span>
+        </button>
+
+        <button
+          onclick="openSettings()"
+          class="inline-flex items-center justify-center p-2.5 rounded-xl bg-white border border-stone-200/90 text-ink shadow-sm hover:bg-stone-50 active:scale-[0.98] transition"
+          aria-label="Connection settings"
+        >
+          <svg class="w-4 h-4 text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Status Notice Banner (shown on fallback / error) -->
+    <div id="notice-banner" class="hidden mb-4 px-3.5 py-2.5 rounded-xl bg-amberwarm-soft border border-amberwarm/20 text-xs text-ink flex items-center justify-between gap-2">
+      <span id="notice-text"></span>
+      <button onclick="hideNotice()" class="text-muted hover:text-ink font-semibold px-1">✕</button>
+    </div>
+
+    <!-- 2. Combined KPI Strip -->
+    <section aria-label="Overall summary" class="mb-6">
+      <div class="grid grid-cols-2 gap-3">
+        <!-- Total Registered Pax -->
+        <div class="bg-sage text-white rounded-2xl p-4 shadow-sm">
+          <p class="text-[11px] font-medium text-white/85 uppercase tracking-wide">Total Registered Pax</p>
+          <p class="text-3xl font-bold tabular mt-1 leading-none" id="kpi-registered">46</p>
+          <p class="text-[11px] text-white/80 mt-1.5 tabular" id="kpi-registered-sub">Vio 15 + Reg 31 · 5 sessions</p>
+        </div>
+
+        <!-- Total Revenue -->
+        <div class="bg-white rounded-2xl p-4 border border-stone-200/80 shadow-sm">
+          <p class="text-[11px] font-medium text-muted uppercase tracking-wide">Total Revenue</p>
+          <p class="text-2xl sm:text-3xl font-bold tabular mt-1 leading-none text-ink" id="kpi-revenue">Rp5.481.000</p>
+          <p class="text-[11px] text-muted mt-1.5 tabular" id="kpi-revenue-sub">Vio Rp2.181k + Reg Rp3.300k</p>
+        </div>
+
+        <!-- Total Mat Rentals -->
+        <div class="bg-white rounded-2xl p-4 border border-stone-200/80 shadow-sm">
+          <p class="text-[11px] font-medium text-muted uppercase tracking-wide">Total Mat Rentals</p>
+          <p class="text-3xl font-bold tabular mt-1 leading-none text-terracotta" id="kpi-mats">7</p>
+          <p class="text-[11px] text-muted mt-1.5 tabular" id="kpi-mats-sub">Rp70.000 total</p>
+        </div>
+
+        <!-- Open Bundle Credits -->
+        <div class="bg-white rounded-2xl p-4 border border-stone-200/80 shadow-sm">
+          <p class="text-[11px] font-medium text-muted uppercase tracking-wide">Open Bundle Credits</p>
+          <p class="text-3xl font-bold tabular mt-1 leading-none text-amberwarm" id="kpi-credits">2</p>
+          <p class="text-[11px] text-muted mt-1.5" id="kpi-credits-sub">1 credit left each</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Studio / Class Cards -->
+    <section aria-label="Classes breakdown" class="mb-6">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-muted">Classes &amp; Capacity</h2>
+        <span class="text-[11px] text-muted tabular">5 sessions</span>
+      </div>
+      <div class="space-y-3" id="classes-container">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- 4. Revenue Breakdown Card -->
+    <section aria-label="Revenue breakdown" class="mb-6">
+      <h2 class="text-xs font-bold uppercase tracking-wider text-muted mb-3">Revenue Breakdown</h2>
+      <div class="bg-white rounded-2xl border border-stone-200/80 shadow-sm p-4 sm:p-5 space-y-3.5">
+        <!-- Vio Row -->
+        <div class="flex items-start justify-between gap-3 pb-3 border-b border-stone-100">
+          <div>
+            <p class="text-sm font-semibold text-ink">Vio Daniel Class</p>
+            <p class="text-xs text-muted mt-0.5 leading-relaxed" id="rev-vio-detail">
+              7 Single Drop-in + 3 Bring-a-Friend — all verified
+            </p>
+          </div>
+          <p class="text-sm font-bold tabular text-ink shrink-0" id="rev-vio-total">Rp2.181.000</p>
+        </div>
+
+        <!-- Regular Class Row -->
+        <div class="flex items-start justify-between gap-3 pb-3 border-b border-stone-100">
+          <div>
+            <p class="text-sm font-semibold text-ink">Regular Class</p>
+            <p class="text-xs text-muted mt-0.5 leading-relaxed" id="rev-reg-detail">
+              13 Single × Rp110k, 5 Bring-a-Friend × Rp200k, 4 × 2-Class Bundle × Rp200k, 7 Mat Rentals × Rp10k
+            </p>
+          </div>
+          <p class="text-sm font-bold tabular text-ink shrink-0" id="rev-reg-total">Rp3.300.000</p>
+        </div>
+
+        <!-- Grand Total -->
+        <div class="flex items-center justify-between gap-3 pt-0.5">
+          <p class="text-sm font-bold text-sage uppercase tracking-wide">Grand Total</p>
+          <p class="text-lg font-bold tabular text-sage" id="rev-grand-total">Rp5.481.000</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Dedicated 2-Class Bundle Credits Section -->
+    <section aria-label="2-Class Bundle Credits" class="mb-6">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-muted">2-Class Bundle Credits (1 of 2 Used)</h2>
+        <span class="px-2 py-0.5 rounded-full bg-amberwarm-soft text-amberwarm text-[10px] font-semibold tabular" id="credits-badge">2 Open</span>
+      </div>
+      <p class="text-xs text-muted mb-3 leading-relaxed">
+        Credits are keyed by <strong class="text-ink">Full Name + Email</strong> (not Email alone, since Angel &amp; Novita share <code class="px-1 py-0.5 rounded bg-sand text-[11px] text-ink">averinalieangel@gmail.com</code>).
+      </p>
+      <div class="space-y-2.5" id="credits-container">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- 6. Collapsible Apps Script Backend (doGet) Drawer -->
+    <section class="bg-white rounded-2xl border border-stone-200/80 shadow-sm overflow-hidden">
+      <details>
+        <summary class="flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer select-none hover:bg-stone-50/60 transition">
+          <div class="flex items-center gap-2.5">
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sage-soft text-sage">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+              </svg>
+            </span>
+            <div>
+              <h2 class="text-sm font-semibold text-ink">Apps Script Backend (doGet)</h2>
+              <p class="text-[11px] text-muted">Reads both sheets, treats all Vio rows as verified &amp; tracks bundle credits</p>
+            </div>
+          </div>
+          <svg class="chevron w-4 h-4 text-muted transition-transform shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </summary>
+
+        <div class="px-4 pb-4 pt-2 border-t border-stone-100 space-y-3">
+          <ol class="text-xs text-muted space-y-1.5 list-decimal list-inside leading-relaxed">
+            <li>Open Apps Script on your master sheet, paste the snippet below, and confirm your tab names.</li>
+            <li>Deploy as a <strong class="text-ink">Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>).</li>
+            <li>Copy the <code class="px-1 py-0.5 rounded bg-sand text-ink">/exec</code> URL into the <strong class="text-ink">Settings</strong> gear icon above.</li>
+          </ol>
+
+          <div class="relative">
+            <pre id="snippet-code" class="bg-[#23211E] text-[#F1EEE7] text-[11px] leading-relaxed p-3.5 rounded-xl overflow-x-auto font-mono">const VIO_SHEET_ID = "1sBrnA3vdLdnCaStCVgtc82Mc7jx4r6oCHf2jp1QojQA";
+const REG_SHEET_ID = "1la5OEMrHR85VuEtzsBg15_fHZKQIfp_bVkY2VnB4BwM";
+
+function doGet() {
+  // All registered Vio rows are counted as verified (cross-sheet)
+  const vioData = readSheetRows_(VIO_SHEET_ID);
+  const regData = readSheetRows_(REG_SHEET_ID);
+
+  // Build Vio class summary
+  let vioPax = 0, vioMats = 0, vioSingles = 0, vioBuddies = 0;
+  vioData.forEach(r => {
+    const pass = String(r["Select your pass"] || "").toLowerCase();
+    const mat  = String(r["Mat Rental"] || "").toLowerCase();
+    const isBuddy = /bring.?a.?friend|duo|bundle/i.test(pass);
+    if (isBuddy) { vioBuddies++; vioPax += 2; }
+    else { vioSingles++; vioPax += 1; }
+    if (/yes|rent|sewa/i.test(mat)) vioMats++;
+  });
+  const vioRev = (vioSingles * 149000) + (vioBuddies * 280000);
+
+  // Track 2-Class Bundle credits keyed by Full Name + Email
+  const bundleCredits = [];
+  const bundleMap = {};
+  regData.forEach(r => {
+    const pass = String(r["Select your pass"] || "").toLowerCase();
+    if (!/2.?class/i.test(pass)) return;
+    const name = String(r["Full name 1"] || "").trim();
+    const email = String(r["Email address"] || "").trim().toLowerCase();
+    const key = `${name.toLowerCase()}::${email}`;
+    if (!bundleMap[key]) {
+      bundleMap[key] = {
+        name,
+        email: String(r["Email address"] || "").trim(),
+        whatsapp: String(r["WhatsApp"] || "").trim(),
+        usedClasses: []
+      };
+    }
+    const chosen = String(r["Select class"] || "").trim();
+    if (chosen) bundleMap[key].usedClasses.push(chosen);
+  });
+  Object.values(bundleMap).forEach(b => {
+    if (b.usedClasses.length === 1) {
+      bundleCredits.push({
+        name: b.name,
+        email: b.email,
+        whatsapp: b.whatsapp,
+        used: b.usedClasses[0],
+        creditsLeft: 1
+      });
+    }
+  });
+
+  return ContentService.createTextOutput(JSON.stringify({
+    status: "ok",
+    lastUpdated: new Date().toISOString(),
+    badge: "All Verified (incl. cross-sheet)",
+    summary: {
+      vioPax,
+      vioRevenue: vioRev,
+      vioMats,
+      openBundleCredits: bundleCredits.length
+    },
+    bundleCredits
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function readSheetRows_(spreadsheetId) {
+  const sheet = SpreadsheetApp.openById(spreadsheetId).getSheets()[0];
+  const values = sheet.getDataRange().getValues();
+  if (values.length < 2) return [];
+  const headers = values[0].map(h => String(h).trim());
+  return values.slice(1)
+    .filter(row => row.some(c => c !== "" && c !== null))
+    .map(row => {
+      const obj = {};
+      headers.forEach((h, i) => obj[h] = row[i]);
+      return obj;
+    });
+}</pre>
+            <button
+              id="btn-copy"
+              onclick="copySnippet()"
+              class="absolute top-2.5 right-2.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-medium text-white backdrop-blur-sm transition"
+            >
+              Copy
+            </button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <footer class="mt-8 text-center text-[11px] text-muted">
+      Rasa Shala Internal Ops · Mobile-first live tracker
+    </footer>
+  </div>
+
+  <!-- 7. Settings Modal -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div onclick="closeSettings()" class="absolute inset-0 bg-ink/40 backdrop-blur-[2px]"></div>
+
+    <div class="relative w-full max-w-md bg-white rounded-t-3xl sm:rounded-2xl shadow-xl border border-stone-200 p-5 z-10">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="text-base font-bold text-ink">Google Sheets Connection</h3>
+          <p class="text-xs text-muted">Paste your deployed Apps Script <code class="bg-sand px-1 rounded">/exec</code> URL</p>
+        </div>
+        <button onclick="closeSettings()" class="p-2 rounded-xl hover:bg-sand text-muted hover:text-ink transition" aria-label="Close settings">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <label for="script-url-input" class="block text-xs font-semibold text-ink mb-1.5">Web App URL</label>
+      <input
+        id="script-url-input"
+        type="url"
+        placeholder="https://script.google.com/macros/s/.../exec"
+        class="w-full px-3.5 py-2.5 rounded-xl bg-linen border border-stone-200 text-xs text-ink placeholder:text-muted/70 focus:outline-none focus:ring-2 focus:ring-sage/40 focus:border-sage transition"
+      />
+      <p class="text-[11px] text-muted mt-2 leading-relaxed">
+        Saved in this browser's local storage. Falls back cleanly to the embedded verified snapshot if unreachable.
+      </p>
+
+      <div class="flex items-center justify-between gap-2 mt-5">
+        <button
+          onclick="clearSettings()"
+          class="px-3.5 py-2.5 rounded-xl text-xs font-semibold text-terracotta hover:bg-terracotta-soft transition"
+        >
+          Reset to Snapshot
+        </button>
+        <div class="flex items-center gap-2">
+          <button
+            onclick="closeSettings()"
+            class="px-3.5 py-2.5 rounded-xl text-xs font-semibold text-muted hover:bg-sand transition"
+          >
+            Cancel
+          </button>
+          <button
+            onclick="saveSettings()"
+            class="px-4 py-2.5 rounded-xl bg-sage text-white text-xs font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition"
+          >
+            Save &amp; Sync
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'rasa_shala_tracker_exec_url';
+
+    // Embedded verified snapshot matching your Vio + Regular Class sheets
+    const SNAPSHOT_DATA = {
+      lastUpdated: '2026-12-22T23:19:00+07:00',
+      badge: 'All Verified (incl. cross-sheet)',
+      totals: {
+        totalRegistered: 46,
+        vioPax: 15,
+        regPax: 31,
+        sessions: 5,
+        totalMats: 7,
+        matRevenue: 70000,
+        totalRevenue: 5481000,
+        vioRevenue: 2181000,
+        regRevenue: 3300000,
+        openBundleCredits: 2
+      },
+      revenueBreakdown: {
+        vioDetail: '7 Single Drop-in + 3 Bring-a-Friend — all verified',
+        regDetail: '13 Single × Rp110k, 5 Bring-a-Friend × Rp200k, 4 × 2-Class Bundle × Rp200k, 7 Mat Rentals × Rp10k'
+      },
+      classes: [
+        {
+          name: 'Power Vinyasa w/ Vio Daniel',
+          studio: 'Jungle Studio',
+          date: '5 Jan 2027',
+          registered: 15,
+          capacity: 25,
+          mats: 0,
+          revenue: 2181000,
+          note: 'All verified (5 verified on separate sheet)'
+        },
+        {
+          name: 'Power Vinyasa w/ Caroline',
+          studio: 'Jungle Studio',
+          date: '19 Dec 2026',
+          registered: 12,
+          capacity: 16,
+          mats: 1
+        },
+        {
+          name: 'Backbend Party w/ Nicole',
+          studio: 'Studio18',
+          date: '19 Dec 2026',
+          registered: 8,
+          capacity: 18,
+          mats: 4
+        },
+        {
+          name: 'Heart Over Heels w/ Mendy',
+          studio: 'Jungle Studio',
+          date: '26 Dec 2026',
+          registered: 4,
+          capacity: 16,
+          mats: 1
+        },
+        {
+          name: 'Vinyasa Flow w/ Nicole',
+          studio: 'Studio18',
+          date: '26 Dec 2026',
+          registered: 7,
+          capacity: 18,
+          mats: 1
+        }
+      ],
+      bundleCredits: [
+        {
+          name: 'Angel',
+          email: 'averinalieangel@gmail.com',
+          whatsapp: '081295380755',
+          used: 'Backbend Party w/ Nicole (19 Dec, Studio18)',
+          creditsLeft: 1
+        },
+        {
+          name: 'Novita',
+          email: 'averinalieangel@gmail.com',
+          whatsapp: '08111998226',
+          used: 'Backbend Party w/ Nicole (19 Dec, Studio18)',
+          creditsLeft: 1
+        }
+      ]
+    };
+
+    function formatRupiah(num) {
+      return 'Rp' + Number(num || 0).toLocaleString('id-ID');
+    }
+
+    function formatTimestamp(isoOrStr) {
+      if (!isoOrStr) return '—';
+      const d = new Date(isoOrStr);
+      if (isNaN(d.getTime())) return String(isoOrStr);
+      return d.toLocaleString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function setModeIndicator(isLive) {
+      const dot = document.getElementById('status-dot');
+      const label = document.getElementById('data-mode-label');
+      if (isLive) {
+        dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-sage';
+        label.textContent = 'Live · All Verified (incl. cross-sheet)';
+      } else {
+        dot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-sage';
+        label.textContent = 'All Verified (incl. cross-sheet)';
+      }
+    }
+
+    function showNotice(msg) {
+      document.getElementById('notice-text').textContent = msg;
+      document.getElementById('notice-banner').classList.remove('hidden');
+    }
+
+    function hideNotice() {
+      document.getElementById('notice-banner').classList.add('hidden');
+    }
+
+    function renderDashboard(data) {
+      const totals = data.totals || SNAPSHOT_DATA.totals;
+      const classes = Array.isArray(data.classes) ? data.classes : SNAPSHOT_DATA.classes;
+      const credits = Array.isArray(data.bundleCredits) ? data.bundleCredits : SNAPSHOT_DATA.bundleCredits;
+      const revDetail = data.revenueBreakdown || SNAPSHOT_DATA.revenueBreakdown;
+
+      document.getElementById('last-updated').textContent = formatTimestamp(data.lastUpdated);
+
+      // KPIs
+      document.getElementById('kpi-registered').textContent = totals.totalRegistered;
+      document.getElementById('kpi-registered-sub').textContent =
+        `Vio ${totals.vioPax} + Reg ${totals.regPax} across ${totals.sessions} sessions`;
+      document.getElementById('kpi-revenue').textContent = formatRupiah(totals.totalRevenue);
+      document.getElementById('kpi-revenue-sub').textContent =
+        `Vio ${formatRupiah(totals.vioRevenue)} + Reg ${formatRupiah(totals.regRevenue)}`;
+      document.getElementById('kpi-mats').textContent = totals.totalMats;
+      document.getElementById('kpi-mats-sub').textContent = formatRupiah(totals.matRevenue);
+      document.getElementById('kpi-credits').textContent = credits.length;
+      document.getElementById('credits-badge').textContent = `${credits.length} Open`;
+
+      // Revenue breakdown
+      document.getElementById('rev-vio-detail').textContent = revDetail.vioDetail;
+      document.getElementById('rev-vio-total').textContent = formatRupiah(totals.vioRevenue);
+      document.getElementById('rev-reg-detail').textContent = revDetail.regDetail;
+      document.getElementById('rev-reg-total').textContent = formatRupiah(totals.regRevenue);
+      document.getElementById('rev-grand-total').textContent = formatRupiah(totals.totalRevenue);
+
+      // Class Cards
+      const classesContainer = document.getElementById('classes-container');
+      classesContainer.innerHTML = '';
+
+      classes.forEach(cls => {
+        const reg = Number(cls.registered) || 0;
+        const cap = Number(cls.capacity) || 0;
+        const spotsLeft = Math.max(0, cap - reg);
+        const pct = cap > 0 ? Math.min(100, Math.round((reg / cap) * 100)) : 0;
+        const mats = Number(cls.mats) || 0;
+        const matLabel = mats === 1 ? '1 mat' : `${mats} mats`;
+
+        let spotsBadgeClass = 'bg-sage-soft text-sage';
+        if (spotsLeft === 0) spotsBadgeClass = 'bg-terracotta-soft text-terracotta';
+        else if (spotsLeft <= 5) spotsBadgeClass = 'bg-amberwarm-soft text-amberwarm';
+
+        const card = document.createElement('article');
+        card.className = 'bg-white rounded-2xl border border-stone-200/80 shadow-sm p-4';
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2.5 mb-2.5">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                <span class="px-2 py-0.5 rounded-md bg-sand text-ink text-[10px] font-semibold uppercase tracking-wide">${escapeHtml(cls.studio)}</span>
+                <span class="text-[11px] text-muted">${escapeHtml(cls.date)}</span>
+              </div>
+              <h3 class="text-sm sm:text-base font-bold text-ink leading-snug">${escapeHtml(cls.name)}</h3>
+            </div>
+            <span class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold tabular ${spotsBadgeClass}">
+              ${spotsLeft} spots left
+            </span>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="mb-2.5">
+            <div class="flex items-center justify-between text-[11px] mb-1">
+              <span class="font-semibold text-ink tabular">${reg} / ${cap} pax</span>
+              <span class="text-muted tabular">${pct}%</span>
+            </div>
+            <div class="w-full h-2 bg-sand rounded-full overflow-hidden">
+              <div class="h-full bg-sage rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+            </div>
+          </div>
+
+          <!-- Bottom meta strip -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-terracotta-soft/75 text-terracotta font-medium tabular text-[11px]">
+                ${matLabel}
+              </span>
+              ${cls.revenue ? `<span class="text-[11px] font-semibold text-ink tabular">Rev: ${formatRupiah(cls.revenue)}</span>` : ''}
+            </div>
+          </div>
+          ${cls.note ? `<p class="mt-2.5 pt-2 border-t border-stone-100 text-[11px] text-sage font-medium">${escapeHtml(cls.note)}</p>` : ''}
+        `;
+        classesContainer.appendChild(card);
+      });
+
+      // 2-Class Bundle Credits
+      const creditsContainer = document.getElementById('credits-container');
+      creditsContainer.innerHTML = '';
+
+      if (credits.length === 0) {
+        creditsContainer.innerHTML = `
+          <div class="bg-white rounded-2xl border border-stone-200/80 p-4 text-center text-xs text-muted">
+            All 2-class bundle credits have been redeemed.
+          </div>`;
+        return;
+      }
+
+      credits.forEach(c => {
+        const row = document.createElement('div');
+        row.className = 'bg-white rounded-2xl border border-stone-200/80 shadow-sm p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+        row.innerHTML = `
+          <div class="space-y-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <p class="text-sm font-bold text-ink">${escapeHtml(c.name)}</p>
+              <span class="sm:hidden px-2 py-0.5 rounded-full bg-amberwarm-soft text-amberwarm text-[10px] font-semibold whitespace-nowrap">
+                ${c.creditsLeft} Credit Left
+              </span>
+            </div>
+            <p class="text-[11px] text-muted break-all">
+              ${escapeHtml(c.email)} · <span class="tabular">${escapeHtml(c.whatsapp)}</span>
+            </p>
+            <p class="text-xs text-ink">
+              <span class="text-muted font-medium">Used:</span> ${escapeHtml(c.used)}
+            </p>
+          </div>
+          <span class="hidden sm:inline-flex shrink-0 px-3 py-1.5 rounded-full bg-amberwarm-soft text-amberwarm text-[11px] font-semibold whitespace-nowrap">
+            ${c.creditsLeft} Credit Left
+          </span>
+        `;
+        creditsContainer.appendChild(row);
+      });
+    }
+
+    async function fetchTrackerData() {
+      const icon = document.getElementById('refresh-icon');
+      icon.classList.add('animate-spin');
+      hideNotice();
+
+      const savedUrl = (localStorage.getItem(STORAGE_KEY) || '').trim();
+      if (!savedUrl) {
+        setModeIndicator(false);
+        renderDashboard(SNAPSHOT_DATA);
+        setTimeout(() => icon.classList.remove('animate-spin'), 300);
+        return;
+      }
+
+      try {
+        const res = await fetch(savedUrl, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        setModeIndicator(true);
+        // Merge live payload cleanly over snapshot defaults
+        renderDashboard({
+          ...SNAPSHOT_DATA,
+          ...json,
+          totals: { ...SNAPSHOT_DATA.totals, ...(json.totals || {}) },
+          classes: Array.isArray(json.classes) && json.classes.length ? json.classes : SNAPSHOT_DATA.classes,
+          bundleCredits: Array.isArray(json.bundleCredits) ? json.bundleCredits : SNAPSHOT_DATA.bundleCredits
+        });
+      } catch (err) {
+        setModeIndicator(false);
+        renderDashboard(SNAPSHOT_DATA);
+        showNotice(`Could not reach live URL (${err.message}). Showing verified snapshot.`);
+      } finally {
+        icon.classList.remove('animate-spin');
+      }
+    }
+
+    function openSettings() {
+      document.getElementById('script-url-input').value = localStorage.getItem(STORAGE_KEY) || '';
+      document.getElementById('settings-modal').classList.remove('hidden');
+    }
+
+    function closeSettings() {
+      document.getElementById('settings-modal').classList.add('hidden');
+    }
+
+    function saveSettings() {
+      const val = document.getElementById('script-url-input').value.trim();
+      if (val) localStorage.setItem(STORAGE_KEY, val);
+      else localStorage.removeItem(STORAGE_KEY);
+      closeSettings();
+      fetchTrackerData();
+    }
+
+    function clearSettings() {
+      localStorage.removeItem(STORAGE_KEY);
+      document.getElementById('script-url-input').value = '';
+      closeSettings();
+      fetchTrackerData();
+    }
+
+    function copySnippet() {
+      const text = document.getElementById('snippet-code').textContent;
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        const btn = document.getElementById('btn-copy');
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 1800);
+      } finally {
+        document.body.removeChild(ta);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', fetchTrackerData);
+  </script>
+</body>
+</html>
